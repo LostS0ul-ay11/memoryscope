@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="MemoryScope – Monitore sua RAM e armazenamento em tempo real. Libere espaço com um clique. Funciona em celular, tablet e PC." />
+  <meta name="theme-color" content="#0f1117" />
+  <title>MemoryScope – Monitor de Memória</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <!-- CSS -->
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body data-theme="dark">
+
+  <!-- ═══════════════════════════ HEADER ═══════════════════════════ -->
+  <header class="app-header" role="banner">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon" aria-hidden="true">⚡</span>
+        <span class="logo-text">Memory<span class="accent">Scope</span></span>
+      </div>
+
+      <nav class="header-nav" role="navigation" aria-label="Menu principal">
+        <button class="nav-btn active" data-section="dashboard" id="nav-dashboard" aria-label="Dashboard">
+          <span class="nav-icon">📊</span><span class="nav-label">Dashboard</span>
+        </button>
+        <button class="nav-btn" data-section="cleaner" id="nav-cleaner" aria-label="Limpeza">
+          <span class="nav-icon">🧹</span><span class="nav-label">Limpeza</span>
+        </button>
+        <button class="nav-btn" data-section="history" id="nav-history" aria-label="Histórico">
+          <span class="nav-icon">📈</span><span class="nav-label">Histórico</span>
+        </button>
+        <button class="nav-btn" data-section="device" id="nav-device" aria-label="Dispositivo">
+          <span class="nav-icon">📱</span><span class="nav-label">Dispositivo</span>
+        </button>
+        <button class="nav-btn" data-section="settings" id="nav-settings" aria-label="Configurações">
+          <span class="nav-icon">⚙️</span><span class="nav-label">Config</span>
+        </button>
+      </nav>
+
+      <button class="theme-toggle" id="themeToggle" aria-label="Alternar tema claro/escuro" title="Alternar tema">
+        <span id="themeIcon">🌙</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ═══════════════════════════ MAIN ═══════════════════════════ -->
+  <main class="app-main" role="main">
+
+    <!-- ── HERO / STATUS BAR ── -->
+    <div class="status-bar" role="status" aria-live="polite">
+      <div class="status-dot" id="statusDot" aria-hidden="true"></div>
+      <span id="statusText">Conectando aos sensores…</span>
+      <span class="status-time" id="statusTime"></span>
+    </div>
+
+    <!-- ════════════ DASHBOARD ════════════ -->
+    <section class="section active" id="section-dashboard" aria-labelledby="dash-heading">
+      <h1 id="dash-heading" class="section-title">Dashboard de Memória</h1>
+
+      <!-- Gauges principais -->
+      <div class="gauges-row">
+
+        <!-- RAM -->
+        <div class="gauge-card" id="ramGaugeCard" role="region" aria-label="Memória RAM">
+          <div class="gauge-wrap">
+            <canvas class="gauge-canvas" id="ramGauge" width="220" height="220" aria-label="Gauge RAM" role="img"></canvas>
+            <div class="gauge-center">
+              <span class="gauge-value" id="ramPercent">--%</span>
+              <span class="gauge-sub">usada</span>
+            </div>
+          </div>
+          <div class="gauge-info">
+            <h2 class="gauge-title">Memória RAM</h2>
+            <div class="gauge-stats">
+              <div class="stat-item">
+                <span class="stat-label">Total</span>
+                <span class="stat-val" id="ramTotal">--</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">Usada</span>
+                <span class="stat-val used" id="ramUsed">--</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">Livre</span>
+                <span class="stat-val free" id="ramFree">--</span>
+              </div>
+            </div>
+          </div>
+          <div class="gauge-alert hidden" id="ramAlert" role="alert">⚠️ RAM baixa!</div>
+        </div>
+
+        <!-- Storage -->
+        <div class="gauge-card" id="storageGaugeCard" role="region" aria-label="Armazenamento Interno">
+          <div class="gauge-wrap">
+            <canvas class="gauge-canvas" id="storageGauge" width="220" height="220" aria-label="Gauge Armazenamento" role="img"></canvas>
+            <div class="gauge-center">
+              <span class="gauge-value" id="storagePercent">--%</span>
+              <span class="gauge-sub">usado</span>
+            </div>
+          </div>
+          <div class="gauge-info">
+            <h2 class="gauge-title">Armazenamento</h2>
+            <div class="gauge-stats">
+              <div class="stat-item">
+                <span class="stat-label">Total</span>
+                <span class="stat-val" id="storageTotal">--</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">Usado</span>
+                <span class="stat-val used" id="storageUsed">--</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">Livre</span>
+                <span class="stat-val free" id="storageFree">--</span>
+              </div>
+            </div>
+          </div>
+          <div class="gauge-alert hidden" id="storageAlert" role="alert">⚠️ Armazenamento baixo!</div>
+        </div>
+
+      </div><!-- /gauges-row -->
+
+      <!-- Mini cards -->
+      <div class="mini-cards">
+        <div class="mini-card" role="region" aria-label="Heap JavaScript">
+          <div class="mini-card-icon">🧠</div>
+          <div class="mini-card-body">
+            <span class="mini-card-label">Heap JS (Usado)</span>
+            <span class="mini-card-val" id="heapUsed">--</span>
+          </div>
+        </div>
+        <div class="mini-card" role="region" aria-label="Heap JavaScript Limite">
+          <div class="mini-card-icon">🔒</div>
+          <div class="mini-card-body">
+            <span class="mini-card-label">Heap JS (Limite)</span>
+            <span class="mini-card-val" id="heapLimit">--</span>
+          </div>
+        </div>
+        <div class="mini-card" role="region" aria-label="Conexão de rede">
+          <div class="mini-card-icon">🌐</div>
+          <div class="mini-card-body">
+            <span class="mini-card-label">Conexão</span>
+            <span class="mini-card-val" id="networkType">--</span>
+          </div>
+        </div>
+        <div class="mini-card" role="region" aria-label="Bateria">
+          <div class="mini-card-icon">🔋</div>
+          <div class="mini-card-body">
+            <span class="mini-card-label">Bateria</span>
+            <span class="mini-card-val" id="batteryLevel">--</span>
+          </div>
+        </div>
+        <div class="mini-card" role="region" aria-label="LocalStorage">
+          <div class="mini-card-icon">💾</div>
+          <div class="mini-card-body">
+            <span class="mini-card-label">LocalStorage</span>
+            <span class="mini-card-val" id="localStorageSize">--</span>
+          </div>
+        </div>
+        <div class="mini-card" role="region" aria-label="Cookies">
+          <div class="mini-card-icon">🍪</div>
+          <div class="mini-card-body">
+            <span class="mini-card-label">Cookies</span>
+            <span class="mini-card-val" id="cookiesCount">--</span>
+          </div>
+        </div>
+      </div><!-- /mini-cards -->
+
+      <!-- Quick Actions -->
+      <div class="quick-actions" aria-label="Ações rápidas">
+        <h3 class="quick-title">Ações Rápidas</h3>
+        <div class="quick-btns">
+          <button class="quick-btn" id="qbClearCache" aria-label="Limpar cache do navegador">
+            <span class="qb-icon">🗑️</span>
+            <span>Limpar Cache</span>
+          </button>
+          <button class="quick-btn" id="qbClearStorage" aria-label="Limpar armazenamento local">
+            <span class="qb-icon">🧹</span>
+            <span>Limpar Storage</span>
+          </button>
+          <button class="quick-btn" id="qbForceGC" aria-label="Sugerir coleta de lixo">
+            <span class="qb-icon">♻️</span>
+            <span>Otimizar RAM</span>
+          </button>
+          <button class="quick-btn" id="qbRefresh" aria-label="Atualizar dados">
+            <span class="qb-icon">🔄</span>
+            <span>Atualizar</span>
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ════════════ LIMPEZA ════════════ -->
+    <section class="section" id="section-cleaner" aria-labelledby="cleaner-heading">
+      <h1 id="cleaner-heading" class="section-title">Limpeza de Memória</h1>
+
+      <div class="clean-hero">
+        <div class="clean-orb" id="cleanOrb" aria-hidden="true">
+          <span class="clean-orb-icon">🧹</span>
+        </div>
+        <p class="clean-desc">Libere memória e armazenamento do seu dispositivo com segurança</p>
+      </div>
+
+      <div class="cleaner-grid">
+
+        <div class="clean-card" id="cleanCard-cache">
+          <div class="clean-card-header">
+            <span class="clean-card-icon" aria-hidden="true">🗄️</span>
+            <div>
+              <h3>Cache do Navegador</h3>
+              <p>Arquivos temporários de sites visitados</p>
+            </div>
+          </div>
+          <div class="clean-card-body">
+            <div class="clean-bar-wrap">
+              <div class="clean-bar"><div class="clean-bar-fill" id="cacheBarFill" style="width:0%"></div></div>
+              <span class="clean-bar-label" id="cacheSize">Calculando…</span>
+            </div>
+          </div>
+          <button class="clean-btn" id="btnClearCache" aria-label="Limpar cache do navegador">
+            <span>Limpar Cache</span> <span class="btn-arrow">→</span>
+          </button>
+        </div>
+
+        <div class="clean-card" id="cleanCard-local">
+          <div class="clean-card-header">
+            <span class="clean-card-icon" aria-hidden="true">💾</span>
+            <div>
+              <h3>LocalStorage</h3>
+              <p>Dados salvos localmente pelos sites</p>
+            </div>
+          </div>
+          <div class="clean-card-body">
+            <div class="clean-bar-wrap">
+              <div class="clean-bar"><div class="clean-bar-fill" id="localBarFill" style="width:0%"></div></div>
+              <span class="clean-bar-label" id="localStorageSizeCleaner">Calculando…</span>
+            </div>
+          </div>
+          <button class="clean-btn" id="btnClearLocal" aria-label="Limpar LocalStorage">
+            <span>Limpar LocalStorage</span> <span class="btn-arrow">→</span>
+          </button>
+        </div>
+
+        <div class="clean-card" id="cleanCard-session">
+          <div class="clean-card-header">
+            <span class="clean-card-icon" aria-hidden="true">🕐</span>
+            <div>
+              <h3>SessionStorage</h3>
+              <p>Dados temporários da sessão atual</p>
+            </div>
+          </div>
+          <div class="clean-card-body">
+            <div class="clean-bar-wrap">
+              <div class="clean-bar"><div class="clean-bar-fill" id="sessionBarFill" style="width:0%"></div></div>
+              <span class="clean-bar-label" id="sessionStorageSizeCleaner">Calculando…</span>
+            </div>
+          </div>
+          <button class="clean-btn" id="btnClearSession" aria-label="Limpar SessionStorage">
+            <span>Limpar Session</span> <span class="btn-arrow">→</span>
+          </button>
+        </div>
+
+        <div class="clean-card" id="cleanCard-gc">
+          <div class="clean-card-header">
+            <span class="clean-card-icon" aria-hidden="true">🔧</span>
+            <div>
+              <h3>Otimização de RAM</h3>
+              <p>Libera objetos não utilizados na memória JS</p>
+            </div>
+          </div>
+          <div class="clean-card-body">
+            <div class="clean-bar-wrap">
+              <div class="clean-bar"><div class="clean-bar-fill" id="gcBarFill" style="width:0%"></div></div>
+              <span class="clean-bar-label" id="heapUsedCleaner">Calculando…</span>
+            </div>
+          </div>
+          <button class="clean-btn" id="btnForceGC" aria-label="Otimizar RAM">
+            <span>Otimizar Agora</span> <span class="btn-arrow">→</span>
+          </button>
+        </div>
+
+      </div><!-- /cleaner-grid -->
+
+      <!-- Resultado da limpeza -->
+      <div class="clean-result hidden" id="cleanResult" role="alert" aria-live="assertive">
+        <div class="clean-result-inner">
+          <span class="clean-result-icon">✅</span>
+          <div>
+            <strong id="cleanResultTitle">Limpeza concluída!</strong>
+            <p id="cleanResultDetail">Espaço liberado com sucesso.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Limpar tudo -->
+      <div class="clean-all-wrap">
+        <button class="clean-all-btn" id="btnCleanAll" aria-label="Limpar tudo de uma vez">
+          <span class="cta-icon">⚡</span>
+          <span>Limpar Tudo Agora</span>
+        </button>
+        <p class="clean-all-note">Remove cache, localStorage, sessionStorage e otimiza RAM</p>
+      </div>
+
+    </section>
+
+    <!-- ════════════ HISTÓRICO ════════════ -->
+    <section class="section" id="section-history" aria-labelledby="history-heading">
+      <h1 id="history-heading" class="section-title">Histórico de Uso</h1>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <h3>RAM – Últimos 60 segundos</h3>
+          <div class="chart-legend">
+            <span class="legend-dot" style="background:#6366f1"></span><span>Usada %</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="ramChart" aria-label="Gráfico de uso de RAM" role="img"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <h3>Heap JS – Últimos 60 segundos</h3>
+          <div class="chart-legend">
+            <span class="legend-dot" style="background:#22d3ee"></span><span>Heap Usado (MB)</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="heapChart" aria-label="Gráfico de uso de Heap JS" role="img"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <h3>Armazenamento – Histórico</h3>
+          <div class="chart-legend">
+            <span class="legend-dot" style="background:#f59e0b"></span><span>Usado %</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="storageChart" aria-label="Gráfico de uso de armazenamento" role="img"></canvas>
+        </div>
+      </div>
+
+      <div class="history-actions">
+        <button class="outline-btn" id="btnExportData" aria-label="Exportar dados do histórico">
+          📥 Exportar Dados (JSON)
+        </button>
+        <button class="outline-btn danger" id="btnClearHistory" aria-label="Limpar histórico">
+          🗑️ Limpar Histórico
+        </button>
+      </div>
+
+    </section>
+
+    <!-- ════════════ DISPOSITIVO ════════════ -->
+    <section class="section" id="section-device" aria-labelledby="device-heading">
+      <h1 id="device-heading" class="section-title">Informações do Dispositivo</h1>
+
+      <div class="device-grid">
+        <div class="device-card highlight" role="region" aria-label="Informações gerais">
+          <div class="device-icon" aria-hidden="true">💻</div>
+          <h3>Tipo de Dispositivo</h3>
+          <p class="device-val" id="deviceType">--</p>
+        </div>
+        <div class="device-card" role="region" aria-label="RAM total">
+          <div class="device-icon" aria-hidden="true">🧠</div>
+          <h3>RAM Total (estimada)</h3>
+          <p class="device-val" id="deviceRAM">--</p>
+        </div>
+        <div class="device-card" role="region" aria-label="Sistema operacional">
+          <div class="device-icon" aria-hidden="true">🖥️</div>
+          <h3>Sistema Operacional</h3>
+          <p class="device-val" id="deviceOS">--</p>
+        </div>
+        <div class="device-card" role="region" aria-label="Navegador">
+          <div class="device-icon" aria-hidden="true">🌐</div>
+          <h3>Navegador</h3>
+          <p class="device-val" id="deviceBrowser">--</p>
+        </div>
+        <div class="device-card" role="region" aria-label="Núcleos de CPU">
+          <div class="device-icon" aria-hidden="true">⚙️</div>
+          <h3>Núcleos de CPU</h3>
+          <p class="device-val" id="deviceCores">--</p>
+        </div>
+        <div class="device-card" role="region" aria-label="Resolução de tela">
+          <div class="device-icon" aria-hidden="true">🖥️</div>
+          <h3>Resolução de Tela</h3>
+          <p class="device-val" id="deviceResolution">--</p>
+        </div>
+        <div class="device-card" role="region" aria-label="Idioma">
+          <div class="device-icon" aria-hidden="true">🌍</div>
+          <h3>Idioma</h3>
+          <p class="device-val" id="deviceLang">--</p>
+        </div>
+        <div class="device-card" role="region" aria-label="Fuso horário">
+          <div class="device-icon" aria-hidden="true">🕐</div>
+          <h3>Fuso Horário</h3>
+          <p class="device-val" id="deviceTZ">--</p>
+        </div>
+        <div class="device-card" role="region" aria-label="Tela sensível ao toque">
+          <div class="device-icon" aria-hidden="true">👆</div>
+          <h3>Touch Screen</h3>
+          <p class="device-val" id="deviceTouch">--</p>
+        </div>
+        <div class="device-card" role="region" aria-label="Conexão">
+          <div class="device-icon" aria-hidden="true">📶</div>
+          <h3>Conexão</h3>
+          <p class="device-val" id="deviceConnection">--</p>
+        </div>
+        <div class="device-card" role="region" aria-label="Velocidade estimada">
+          <div class="device-icon" aria-hidden="true">⚡</div>
+          <h3>Velocidade Down (est.)</h3>
+          <p class="device-val" id="deviceSpeed">--</p>
+        </div>
+        <div class="device-card" role="region" aria-label="Memória de armazenamento disponível">
+          <div class="device-icon" aria-hidden="true">💿</div>
+          <h3>Storage Disponível</h3>
+          <p class="device-val" id="deviceStorage">--</p>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ════════════ CONFIGURAÇÕES ════════════ -->
+    <section class="section" id="section-settings" aria-labelledby="settings-heading">
+      <h1 id="settings-heading" class="section-title">Configurações</h1>
+
+      <div class="settings-grid">
+
+        <div class="settings-card">
+          <h3>⏱️ Intervalo de Atualização</h3>
+          <p>Com que frequência os dados são atualizados</p>
+          <div class="setting-control">
+            <label for="intervalSelect" class="setting-label">Intervalo:</label>
+            <select id="intervalSelect" class="setting-select" aria-label="Selecionar intervalo de atualização">
+              <option value="500">0,5 segundo</option>
+              <option value="1000" selected>1 segundo</option>
+              <option value="2000">2 segundos</option>
+              <option value="5000">5 segundos</option>
+              <option value="10000">10 segundos</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>🔔 Alertas de Memória Baixa</h3>
+          <p>Notifica quando RAM ou armazenamento estiver baixo</p>
+          <div class="setting-control">
+            <label class="toggle-label" for="toggleAlerts">
+              <span>Alertas ativos</span>
+              <div class="toggle-wrap">
+                <input type="checkbox" id="toggleAlerts" checked aria-label="Ativar alertas de memória baixa" />
+                <span class="toggle-slider" aria-hidden="true"></span>
+              </div>
+            </label>
+          </div>
+          <div class="setting-control">
+            <label for="alertThreshold" class="setting-label">Limite de alerta (%):</label>
+            <input type="range" id="alertThreshold" min="10" max="90" value="80" class="setting-range" aria-label="Limite de alerta em porcentagem" />
+            <span id="alertThresholdVal">80%</span>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>🌙 Tema</h3>
+          <p>Aparência do aplicativo</p>
+          <div class="setting-control">
+            <div class="theme-options" role="group" aria-label="Selecionar tema">
+              <button class="theme-opt active" data-theme-opt="dark" id="themeOptDark" aria-pressed="true">🌙 Escuro</button>
+              <button class="theme-opt" data-theme-opt="light" id="themeOptLight" aria-pressed="false">☀️ Claro</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>📊 Pontos no Gráfico</h3>
+          <p>Quantidade de pontos exibidos no histórico</p>
+          <div class="setting-control">
+            <label for="chartPoints" class="setting-label">Pontos:</label>
+            <select id="chartPoints" class="setting-select" aria-label="Quantidade de pontos no gráfico">
+              <option value="30">30 pontos</option>
+              <option value="60" selected>60 pontos</option>
+              <option value="120">120 pontos</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>🔊 Sons</h3>
+          <p>Efeitos sonoros ao realizar ações</p>
+          <div class="setting-control">
+            <label class="toggle-label" for="toggleSounds">
+              <span>Sons ativos</span>
+              <div class="toggle-wrap">
+                <input type="checkbox" id="toggleSounds" aria-label="Ativar sons" />
+                <span class="toggle-slider" aria-hidden="true"></span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>♿ Acessibilidade</h3>
+          <p>Opções para maior acessibilidade</p>
+          <div class="setting-control">
+            <label class="toggle-label" for="toggleReducedMotion">
+              <span>Reduzir animações</span>
+              <div class="toggle-wrap">
+                <input type="checkbox" id="toggleReducedMotion" aria-label="Reduzir animações" />
+                <span class="toggle-slider" aria-hidden="true"></span>
+              </div>
+            </label>
+          </div>
+          <div class="setting-control" style="margin-top:12px">
+            <label class="toggle-label" for="toggleHighContrast">
+              <span>Alto contraste</span>
+              <div class="toggle-wrap">
+                <input type="checkbox" id="toggleHighContrast" aria-label="Alto contraste" />
+                <span class="toggle-slider" aria-hidden="true"></span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+      </div><!-- /settings-grid -->
+
+      <div class="settings-footer">
+        <button class="outline-btn" id="btnResetSettings" aria-label="Restaurar configurações padrão">
+          🔄 Restaurar Padrões
+        </button>
+        <span class="app-version">MemoryScope v1.0.0 · Feito com ❤️</span>
+      </div>
+
+    </section>
+
+  </main><!-- /main -->
+
+  <!-- ── TOAST NOTIFICATION ── -->
+  <div class="toast-container" id="toastContainer" aria-live="assertive" role="alert"></div>
+
+  <!-- ── LOADING OVERLAY ── -->
+  <div class="loading-overlay hidden" id="loadingOverlay" role="status" aria-label="Carregando">
+    <div class="loading-spinner" aria-hidden="true"></div>
+    <p id="loadingText">Processando…</p>
+  </div>
+
+  <!-- Script -->
+  <script src="js/app.js"></script>
+</body>
+</html>
