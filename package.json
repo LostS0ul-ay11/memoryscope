@@ -1,0 +1,26 @@
+{
+  "name": "memoryscope",
+  "version": "1.0.0",
+  "description": "> Monitor de memória em tempo real para celular, tablet e PC — direto no navegador.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LostS0ul-ay11/memoryscope.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/LostS0ul-ay11/memoryscope/issues"
+  },
+  "homepage": "https://github.com/LostS0ul-ay11/memoryscope#readme",
+  "dependencies": {
+    "check-disk-space": "^3.4.0",
+    "electron": "^42.4.1"
+  }
+}

@@ -202,12 +202,11 @@ function shiftHue(hex, degrees) {
 /** Collect all memory / storage metrics */
 async function collectMetrics() {
   const metrics = {
-    // RAM gauge fields (browser heap)
+    // RAM gauge fields
     ramPercent: null,
-    ramUsedBytes: null,   // heapUsed
-    ramFreeBytes: null,   // heapLimit - heapUsed
-    ramTotalBytes: null,  // heapLimit (base do gauge)
-    // PC total RAM (só informativo)
+    ramUsedBytes: null,
+    ramFreeBytes: null,
+    ramTotalBytes: null,
     deviceTotalRAMBytes: null,
     // Heap raw
     heapUsedBytes: null,
@@ -220,41 +219,60 @@ async function collectMetrics() {
     localStorageBytes: calcLocalStorageSize(),
     sessionStorageBytes: calcSessionStorageSize(),
     cookiesCount: document.cookie ? document.cookie.split(';').length : 0,
+    // Electron system info
+    isElectron: false,
+    osType: 'N/D',
+    cpuCores: 'N/D'
   };
 
-  // ── RAM total do dispositivo (só exibição, não para o gauge) ──
-  if (navigator.deviceMemory) {
-    metrics.deviceTotalRAMBytes = navigator.deviceMemory * 1024 * 1024 * 1024;
+  // Se estiver rodando no Electron, pede os dados REAIS do sistema
+  if (window.electronAPI && window.electronAPI.getSystemMetrics) {
+    try {
+      const sys = await window.electronAPI.getSystemMetrics();
+      if (sys) {
+        metrics.isElectron = true;
+        // RAM REAL do PC
+        metrics.ramTotalBytes = sys.ramTotalBytes;
+        metrics.ramFreeBytes = sys.ramFreeBytes;
+        metrics.ramUsedBytes = sys.ramUsedBytes;
+        metrics.ramPercent = clamp((sys.ramUsedBytes / sys.ramTotalBytes) * 100);
+        metrics.deviceTotalRAMBytes = sys.ramTotalBytes;
+
+        // DISCO REAL (C:)
+        metrics.storageTotalBytes = sys.diskTotalBytes;
+        metrics.storageFreeBytes = sys.diskFreeBytes;
+        metrics.storageUsedBytes = sys.diskUsedBytes;
+
+        // Outros
+        metrics.osType = sys.osType + ' ' + sys.osRelease;
+        metrics.cpuCores = sys.cpuCores;
+      }
+    } catch (e) {
+      console.error('Electron IPC falhou', e);
+    }
   }
 
   // ── Heap via performance.memory (Chrome/Edge) ──
-  // GAUGE DE RAM = heapUsed / heapLimit
-  // Isso mede a pressão real de memória JS do navegador (ex: 45 MB / 2048 MB = 2,2%)
-  // É o único dado real acessível pelo browser por segurança
   if (performance && performance.memory) {
     const mem = performance.memory;
-    metrics.heapUsedBytes  = mem.usedJSHeapSize;    // memória JS em uso agora
-    metrics.heapTotalBytes = mem.totalJSHeapSize;   // heap alocado pelo motor JS
-    metrics.heapLimitBytes = mem.jsHeapSizeLimit;   // limite máximo do motor JS
+    metrics.heapUsedBytes  = mem.usedJSHeapSize;
+    metrics.heapTotalBytes = mem.totalJSHeapSize;
+    metrics.heapLimitBytes = mem.jsHeapSizeLimit;
 
-    // Gauge: porcentagem de uso do limite do heap
-    metrics.ramUsedBytes  = metrics.heapUsedBytes;
-    metrics.ramFreeBytes  = metrics.heapLimitBytes - metrics.heapUsedBytes;
-    metrics.ramTotalBytes = metrics.heapLimitBytes;
-    metrics.ramPercent    = clamp((metrics.heapUsedBytes / metrics.heapLimitBytes) * 100);
-  } else if (metrics.deviceTotalRAMBytes) {
-    // Fallback sem performance.memory: estima 55% de uso
-    const estimatedUsed  = metrics.deviceTotalRAMBytes * 0.55;
-    metrics.ramUsedBytes  = estimatedUsed;
-    metrics.ramFreeBytes  = metrics.deviceTotalRAMBytes - estimatedUsed;
-    metrics.ramTotalBytes = metrics.deviceTotalRAMBytes;
-    metrics.ramPercent    = 55;
+    // Se NÃO for Electron, usamos o Heap como gauge de RAM
+    if (!metrics.isElectron) {
+      metrics.ramUsedBytes  = metrics.heapUsedBytes;
+      metrics.ramFreeBytes  = metrics.heapLimitBytes - metrics.heapUsedBytes;
+      metrics.ramTotalBytes = metrics.heapLimitBytes;
+      metrics.ramPercent    = clamp((metrics.heapUsedBytes / metrics.heapLimitBytes) * 100);
+      if (navigator.deviceMemory) {
+        metrics.deviceTotalRAMBytes = navigator.deviceMemory * 1024 * 1024 * 1024;
+      }
+    }
   }
 
-  // ── Armazenamento via navigator.storage.estimate() ──
-  // quota = espaço que o browser pode usar no disco
-  // usage = espaço que o browser já usou (cache, IndexedDB, etc.)
-  if (navigator.storage && navigator.storage.estimate) {
+  // Se NÃO for Electron, lemos a quota do storage falso
+  if (!metrics.isElectron && navigator.storage && navigator.storage.estimate) {
     try {
       const est = await navigator.storage.estimate();
       metrics.storageTotalBytes = est.quota || 0;
@@ -335,9 +353,9 @@ function updateUI(m) {
   // Badge de RAM total do PC (ex: 8 GB) — aparece no subtítulo do card
   const ramPCLabel = $('ramPCLabel');
   if (ramPCLabel) {
-    ramPCLabel.textContent = m.deviceTotalRAMBytes
-      ? `PC: ${formatBytes(m.deviceTotalRAMBytes, 0)} RAM`
-      : 'Heap JS do Navegador';
+    ramPCLabel.textContent = m.isElectron 
+      ? `RAM do Sistema Operacional` 
+      : (m.deviceTotalRAMBytes ? `PC: ${formatBytes(m.deviceTotalRAMBytes, 0)} RAM` : 'Heap JS do Navegador');
   }
 
   const ramColor = ramPct >= 80 ? '#ef4444' : ramPct >= 50 ? '#f59e0b' : '#6366f1';
@@ -607,11 +625,11 @@ function detectBrowser() {
 }
 
 function updateDeviceInfo(m) {
-  setText('deviceType',       detectDevice());
-  setText('deviceRAM',        navigator.deviceMemory ? `${navigator.deviceMemory} GB` : 'N/D');
-  setText('deviceOS',         detectOS());
-  setText('deviceBrowser',    detectBrowser());
-  setText('deviceCores',      navigator.hardwareConcurrency ? `${navigator.hardwareConcurrency} núcleos` : 'N/D');
+  setText('deviceType',       m.isElectron ? '💻 Desktop (Electron)' : detectDevice());
+  setText('deviceRAM',        m.deviceTotalRAMBytes ? formatBytes(m.deviceTotalRAMBytes, 1) : 'N/D');
+  setText('deviceOS',         m.isElectron ? m.osType : detectOS());
+  setText('deviceBrowser',    m.isElectron ? 'Electron / Node.js' : detectBrowser());
+  setText('deviceCores',      m.isElectron ? `${m.cpuCores} núcleos reais` : (navigator.hardwareConcurrency ? `${navigator.hardwareConcurrency} núcleos` : 'N/D'));
   setText('deviceResolution', `${screen.width}×${screen.height}`);
   setText('deviceLang',       navigator.language || 'N/D');
   setText('deviceTZ',         Intl.DateTimeFormat().resolvedOptions().timeZone || 'N/D');
