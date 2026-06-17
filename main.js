@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, session } = require('electron');
 const path = require('path');
 const os = require('os');
 const checkDiskSpace = require('check-disk-space').default;
@@ -20,6 +20,9 @@ function createWindow() {
 
   win.loadFile('index.html');
 }
+
+// Ativa Garbage Collector no processo principal se possível
+app.commandLine.appendSwitch('js-flags', '--expose_gc');
 
 app.whenReady().then(() => {
   createWindow();
@@ -75,5 +78,21 @@ ipcMain.handle('get-system-metrics', async () => {
   } catch (error) {
     console.error('Metrics error:', error);
     return null;
+  }
+});
+
+// IPC Handler to clear cache and storage data deep
+ipcMain.handle('clean-system', async () => {
+  try {
+    const ses = session.defaultSession;
+    await ses.clearCache();
+    await ses.clearStorageData();
+    if (global.gc) {
+      global.gc();
+    }
+    return true;
+  } catch (e) {
+    console.error('Clean error:', e);
+    return false;
   }
 });

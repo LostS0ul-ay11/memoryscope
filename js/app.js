@@ -936,6 +936,26 @@ function bindEvents() {
     showToast('Dados atualizados!', 'info', 1500);
   });
 
+  $('btnClean')?.addEventListener('click', async () => {
+    if (window.electronAPI && window.electronAPI.cleanSystem) {
+      showLoading('✨ Otimização profunda iniciada...');
+      const btn = $('btnClean');
+      btn.classList.add('cleaning');
+      const success = await window.electronAPI.cleanSystem();
+      btn.classList.remove('cleaning');
+      hideLoading();
+      if (success) {
+        showToast('Sistema Otimizado! Caches e memória liberados.', 'success');
+        updateCacheDisplay();
+        tick();
+      } else {
+        showToast('Falha na otimização profunda.', 'danger');
+      }
+    } else {
+      $('btnCleanAll')?.click();
+    }
+  });
+
   // ── Cleaner buttons ──
   $('btnClearCache')?.addEventListener('click', async () => {
     showLoading('Limpando cache do navegador…');
@@ -969,6 +989,17 @@ function bindEvents() {
 
   $('btnCleanAll')?.addEventListener('click', async () => {
     showLoading('Realizando limpeza completa…');
+    if (window.electronAPI && window.electronAPI.cleanSystem) {
+      await window.electronAPI.cleanSystem();
+      hideLoading();
+      showCleanResult('Otimização Profunda do Sistema Concluída! 🎉', 'O Electron limpou todo o cache nativo do app e do disco.');
+      showToast('Tudo limpo e otimizado!', 'success', 5000);
+      updateCacheDisplay();
+      setTimeout(tick, 500);
+      return;
+    }
+    
+    // Fallback Web
     let totalFreed = 0;
     totalFreed += clearLocalStorage();
     totalFreed += clearSessionStorage();
