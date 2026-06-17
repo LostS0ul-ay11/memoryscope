@@ -202,53 +202,58 @@ function shiftHue(hex, degrees) {
 /** Collect all memory / storage metrics */
 async function collectMetrics() {
   const metrics = {
+    // RAM gauge fields (browser heap)
     ramPercent: null,
-    ramTotalBytes: null,
-    ramUsedBytes: null,
-    ramFreeBytes: null,
-    storageTotalBytes: null,
-    storageUsedBytes: null,
+    ramUsedBytes: null,   // heapUsed
+    ramFreeBytes: null,   // heapLimit - heapUsed
+    ramTotalBytes: null,  // heapLimit (base do gauge)
+    // PC total RAM (só informativo)
+    deviceTotalRAMBytes: null,
+    // Heap raw
     heapUsedBytes: null,
     heapTotalBytes: null,
     heapLimitBytes: null,
+    // Storage
+    storageTotalBytes: null,
+    storageUsedBytes: null,
+    // Browser data
     localStorageBytes: calcLocalStorageSize(),
     sessionStorageBytes: calcSessionStorageSize(),
     cookiesCount: document.cookie ? document.cookie.split(';').length : 0,
   };
 
-  // ── RAM via navigator.deviceMemory ──
+  // ── RAM total do dispositivo (só exibição, não para o gauge) ──
   if (navigator.deviceMemory) {
-    metrics.ramTotalBytes = navigator.deviceMemory * 1024 * 1024 * 1024;
+    metrics.deviceTotalRAMBytes = navigator.deviceMemory * 1024 * 1024 * 1024;
   }
 
-  // ── Heap via performance.memory (Chrome) ──
-  if (performance.memory) {
-    metrics.heapUsedBytes  = performance.memory.usedJSHeapSize;
-    metrics.heapTotalBytes = performance.memory.totalJSHeapSize;
-    metrics.heapLimitBytes = performance.memory.jsHeapSizeLimit;
+  // ── Heap via performance.memory (Chrome/Edge) ──
+  // GAUGE DE RAM = heapUsed / heapLimit
+  // Isso mede a pressão real de memória JS do navegador (ex: 45 MB / 2048 MB = 2,2%)
+  // É o único dado real acessível pelo browser por segurança
+  if (performance && performance.memory) {
+    const mem = performance.memory;
+    metrics.heapUsedBytes  = mem.usedJSHeapSize;    // memória JS em uso agora
+    metrics.heapTotalBytes = mem.totalJSHeapSize;   // heap alocado pelo motor JS
+    metrics.heapLimitBytes = mem.jsHeapSizeLimit;   // limite máximo do motor JS
 
-    // Use heap as RAM proxy when deviceMemory not available
-    if (!metrics.ramTotalBytes && metrics.heapLimitBytes) {
-      // estimate: heap limit ≈ portion of available RAM
-      metrics.ramTotalBytes = metrics.heapLimitBytes * 4;
-    }
-    if (metrics.ramTotalBytes) {
-      metrics.ramUsedBytes  = metrics.heapUsedBytes;
-      metrics.ramFreeBytes  = metrics.ramTotalBytes - metrics.heapUsedBytes;
-      metrics.ramPercent    = clamp((metrics.heapUsedBytes / metrics.ramTotalBytes) * 100);
-    }
+    // Gauge: porcentagem de uso do limite do heap
+    metrics.ramUsedBytes  = metrics.heapUsedBytes;
+    metrics.ramFreeBytes  = metrics.heapLimitBytes - metrics.heapUsedBytes;
+    metrics.ramTotalBytes = metrics.heapLimitBytes;
+    metrics.ramPercent    = clamp((metrics.heapUsedBytes / metrics.heapLimitBytes) * 100);
+  } else if (metrics.deviceTotalRAMBytes) {
+    // Fallback sem performance.memory: estima 55% de uso
+    const estimatedUsed  = metrics.deviceTotalRAMBytes * 0.55;
+    metrics.ramUsedBytes  = estimatedUsed;
+    metrics.ramFreeBytes  = metrics.deviceTotalRAMBytes - estimatedUsed;
+    metrics.ramTotalBytes = metrics.deviceTotalRAMBytes;
+    metrics.ramPercent    = 55;
   }
 
-  // Fallback if no performance.memory but have deviceMemory
-  if (metrics.ramTotalBytes && metrics.ramPercent === null) {
-    // Rough browser-based heuristic
-    const estimatedUsed = metrics.ramTotalBytes * 0.55;
-    metrics.ramUsedBytes = estimatedUsed;
-    metrics.ramFreeBytes = metrics.ramTotalBytes - estimatedUsed;
-    metrics.ramPercent   = 55;
-  }
-
-  // ── Storage via navigator.storage.estimate() ──
+  // ── Armazenamento via navigator.storage.estimate() ──
+  // quota = espaço que o browser pode usar no disco
+  // usage = espaço que o browser já usou (cache, IndexedDB, etc.)
   if (navigator.storage && navigator.storage.estimate) {
     try {
       const est = await navigator.storage.estimate();
@@ -311,23 +316,37 @@ async function getCacheSize() {
 // ════════════════════════════════════════════════
 
 function updateUI(m) {
-  // ── RAM ──
+  // ══════════════════════════════════
+  // RAM — gauge usa heapUsed/heapLimit
+  // ══════════════════════════════════
   const ramPct = m.ramPercent ?? 0;
   state.ramPercent = ramPct;
 
+  // Porcentagem no centro do gauge
   setText('ramPercent', `${Math.round(ramPct)}%`);
-  setText('ramTotal', m.ramTotalBytes ? formatBytes(m.ramTotalBytes, 1) : 'N/D');
-  setText('ramUsed',  m.ramUsedBytes  ? formatBytes(m.ramUsedBytes, 1)  : 'N/D');
-  setText('ramFree',  m.ramFreeBytes  ? formatBytes(m.ramFreeBytes, 1)  : 'N/D');
 
-  const ramColor = ramPct >= 90 ? '#ef4444' : ramPct >= 70 ? '#f59e0b' : '#6366f1';
+  // Linha "Total" → mostra o heapLimit (limite real do motor JS no Chrome)
+  setText('ramTotal', m.ramTotalBytes ? formatBytes(m.ramTotalBytes) : 'N/D');
+  // Linha "Usada" → heapUsed
+  setText('ramUsed',  m.ramUsedBytes  ? formatBytes(m.ramUsedBytes)  : 'N/D');
+  // Linha "Livre" → heapLimit - heapUsed
+  setText('ramFree',  m.ramFreeBytes  ? formatBytes(m.ramFreeBytes)  : 'N/D');
+
+  // Badge de RAM total do PC (ex: 8 GB) — aparece no subtítulo do card
+  const ramPCLabel = $('ramPCLabel');
+  if (ramPCLabel) {
+    ramPCLabel.textContent = m.deviceTotalRAMBytes
+      ? `PC: ${formatBytes(m.deviceTotalRAMBytes, 0)} RAM`
+      : 'Heap JS do Navegador';
+  }
+
+  const ramColor = ramPct >= 80 ? '#ef4444' : ramPct >= 50 ? '#f59e0b' : '#6366f1';
   drawGauge($('ramGauge'), ramPct, ramColor);
 
-  // RAM card status
   const ramCard = $('ramGaugeCard');
   ramCard.classList.remove('danger-state', 'warn-state');
-  if (ramPct >= 90) ramCard.classList.add('danger-state');
-  else if (ramPct >= 70) ramCard.classList.add('warn-state');
+  if (ramPct >= 80) ramCard.classList.add('danger-state');
+  else if (ramPct >= 50) ramCard.classList.add('warn-state');
 
   const ramAlertEl = $('ramAlert');
   if (state.alertsEnabled && ramPct >= state.alertThreshold) {
@@ -336,28 +355,34 @@ function updateUI(m) {
     ramAlertEl.classList.add('hidden');
   }
 
-  // ── Storage ──
+  // ══════════════════════════════════
+  // STORAGE — gauge usa usage/quota
+  // ══════════════════════════════════
   let storagePct = 0;
   if (m.storageTotalBytes && m.storageTotalBytes > 0) {
     storagePct = clamp((m.storageUsedBytes / m.storageTotalBytes) * 100);
+    // Mínimo visual de 1% se tiver qualquer dado, para não ficar vazio
+    if (storagePct < 0.5 && m.storageUsedBytes > 0) storagePct = 0.5;
   }
-  state.storagePercent   = storagePct;
+  state.storagePercent    = storagePct;
   state.storageTotalBytes = m.storageTotalBytes || 0;
   state.storageUsedBytes  = m.storageUsedBytes  || 0;
 
-  setText('storagePercent', `${Math.round(storagePct)}%`);
-  setText('storageTotal', m.storageTotalBytes ? formatBytes(m.storageTotalBytes, 1) : 'N/D');
-  setText('storageUsed',  m.storageUsedBytes  ? formatBytes(m.storageUsedBytes, 1)  : 'N/D');
+  setText('storagePercent', storagePct > 0 ? `${storagePct < 1 ? '<1' : Math.round(storagePct)}%` : '0%');
+  // "Total" = quota do browser (porção do disco reservada para o site)
+  setText('storageTotal', m.storageTotalBytes ? formatBytes(m.storageTotalBytes) : 'N/D');
+  // "Usado" = o que o browser realmente gravou (cache, IndexedDB, etc.)
+  setText('storageUsed',  m.storageUsedBytes  ? formatBytes(m.storageUsedBytes)  : '~0 B');
   const storageFree = (m.storageTotalBytes || 0) - (m.storageUsedBytes || 0);
-  setText('storageFree', storageFree > 0 ? formatBytes(storageFree, 1) : 'N/D');
+  setText('storageFree',  storageFree > 0 ? formatBytes(storageFree) : 'N/D');
 
-  const storColor = storagePct >= 90 ? '#ef4444' : storagePct >= 70 ? '#f59e0b' : '#10b981';
+  const storColor = storagePct >= 80 ? '#ef4444' : storagePct >= 50 ? '#f59e0b' : '#10b981';
   drawGauge($('storageGauge'), storagePct, storColor);
 
   const storCard = $('storageGaugeCard');
   storCard.classList.remove('danger-state', 'warn-state');
-  if (storagePct >= 90) storCard.classList.add('danger-state');
-  else if (storagePct >= 70) storCard.classList.add('warn-state');
+  if (storagePct >= 80) storCard.classList.add('danger-state');
+  else if (storagePct >= 50) storCard.classList.add('warn-state');
 
   const storAlert = $('storageAlert');
   if (state.alertsEnabled && storagePct >= state.alertThreshold) {
@@ -366,26 +391,26 @@ function updateUI(m) {
     storAlert.classList.add('hidden');
   }
 
-  // ── Heap ──
+  // ══════════════════════════════════
+  // HEAP JS — cards e cleaner
+  // ══════════════════════════════════
   if (m.heapUsedBytes != null) {
     state.heapUsedMB  = m.heapUsedBytes  / 1024 / 1024;
     state.heapLimitMB = m.heapLimitBytes / 1024 / 1024;
+    const heapTotalMB = (m.heapTotalBytes || 0) / 1024 / 1024;
     setText('heapUsed',  `${state.heapUsedMB.toFixed(1)} MB`);
     setText('heapLimit', `${state.heapLimitMB.toFixed(0)} MB`);
-    // Cleaner panel
     setText('heapUsedCleaner', `${state.heapUsedMB.toFixed(1)} MB usado`);
     const gcPct = clamp((state.heapUsedMB / state.heapLimitMB) * 100);
     const gcBar = $('gcBarFill');
     if (gcBar) gcBar.style.width = gcPct + '%';
   } else {
-    setText('heapUsed',  'N/D (use Chrome)');
+    setText('heapUsed',  'N/D (use Chrome/Edge)');
     setText('heapLimit', 'N/D');
   }
 
   // ── localStorage / sessionStorage ──
   setText('localStorageSize', formatBytes(m.localStorageBytes || 0));
-
-  // Cleaner bars
   const localBar = $('localBarFill');
   const localPct = Math.min(100, ((m.localStorageBytes || 0) / (5 * 1024 * 1024)) * 100);
   if (localBar) localBar.style.width = localPct + '%';
@@ -400,7 +425,7 @@ function updateUI(m) {
   setText('cookiesCount', `${m.cookiesCount} ${m.cookiesCount === 1 ? 'cookie' : 'cookies'}`);
 
   // ── Status bar ──
-  const statusDot = $('statusDot');
+  const statusDot  = $('statusDot');
   const statusText = $('statusText');
   if (statusDot && statusText) {
     statusDot.className = 'status-dot';
@@ -411,17 +436,16 @@ function updateUI(m) {
       statusDot.classList.add('warn');
       statusText.textContent = '⚡ Uso de memória elevado';
     } else {
-      statusText.textContent = '✅ Sistema operando normalmente';
+      statusText.textContent = '✅ Navegador operando normalmente';
     }
   }
   setText('statusTime', nowTime());
 
   // ── History ──
-  const label = nowTime();
-  pushHistory(state.ramHistory, ramPct, state.chartPoints);
-  pushHistory(state.heapHistory, parseFloat(state.heapUsedMB.toFixed(2)), state.chartPoints);
-  pushHistory(state.storageHistory, parseFloat(storagePct.toFixed(2)), state.chartPoints);
-  pushHistory(state.timeLabels, label, state.chartPoints);
+  pushHistory(state.ramHistory,     ramPct,                                          state.chartPoints);
+  pushHistory(state.heapHistory,    parseFloat(state.heapUsedMB.toFixed(2)),          state.chartPoints);
+  pushHistory(state.storageHistory, parseFloat(storagePct.toFixed(2)),               state.chartPoints);
+  pushHistory(state.timeLabels,     nowTime(),                                       state.chartPoints);
 
   updateCharts();
   updateDeviceInfo(m);
